@@ -1,0 +1,933 @@
+    <!DOCTYPE html>
+    <html lang="ru">
+    <head>
+    <meta charset="UTF-8" />
+    <title>Black ice detector</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <style>
+        body { margin: 0; font-family: system-ui, -apple-system, sans-serif; }
+        #map { width: 100vw; height: 100vh; }
+
+        .panel {
+        position: absolute;
+        top: 16px;
+        right: 16px;
+        z-index: 2;
+        background: rgba(20, 24, 33, 0.92);
+        color: #f8fafc;
+        padding: 12px 14px;
+        border-radius: 10px;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+        font-size: 13px;
+        width: 265px;
+        backdrop-filter: blur(6px);
+        }
+
+        .panel-title {
+        font-weight: 600;
+        margin-bottom: 8px;
+        font-size: 14px;
+        }
+
+        .legend-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 5px 0;
+        font-size: 12px;
+        }
+
+        .legend-left {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        }
+
+        .swatch {
+        width: 18px;
+        height: 5px;
+        border-radius: 3px;
+        flex-shrink: 0;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        }
+
+        .btn-row {
+        display: flex;
+        gap: 6px;
+        margin-top: 10px;
+        }
+
+        button {
+        margin-top: 8px;
+        width: 100%;
+        padding: 7px 10px;
+        border: none;
+        border-radius: 6px;
+        background: #2563eb;
+        color: #fff;
+        font-weight: 600;
+        cursor: pointer;
+        font-size: 12px;
+        }
+
+        .btn-row button { margin-top: 0; }
+        button:hover { background: #1d4ed8; }
+        button.active { background: #16a34a; }
+        button.secondary { background: #334155; }
+        button.secondary:hover { background: #475569; }
+        button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+        .route-box {
+        margin-top: 10px;
+        padding-top: 8px;
+        border-top: 1px solid rgba(255, 255, 255, 0.14);
+        font-size: 12px;
+        line-height: 1.45;
+        color: #e2e8f0;
+        }
+
+        .alert-banner {
+        display: none;
+        margin-top: 8px;
+        padding: 8px 10px;
+        border-radius: 6px;
+        font-weight: 700;
+        font-size: 12px;
+        letter-spacing: 0.3px;
+        text-align: center;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        }
+
+        .alert-banner.danger {
+        display: block;
+        background: rgba(217, 119, 6, 0.25);
+        border-color: #f59e0b;
+        color: #fde68a;
+        }
+
+        .alert-banner.critical {
+        display: block;
+        background: rgba(220, 38, 38, 0.32);
+        border-color: #ef4444;
+        color: #fecaca;
+        }
+
+        .route-status {
+        color: #93c5fd;
+        margin-bottom: 6px;
+        }
+
+        /* Плавное выплывающее уведомление (toast) */
+        .toast-notification {
+        position: fixed;
+        top: 20px;
+        left: 50%;
+        z-index: 9999;
+        transform: translate(-50%, -20px) scale(0.97);
+        opacity: 0;
+        pointer-events: none;
+        transition:
+            opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+            transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 280px;
+        max-width: calc(100vw - 32px);
+        padding: 12px 16px;
+        border-radius: 12px;
+        background: rgba(15, 23, 42, 0.92);
+        color: #f8fafc;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        box-shadow: 0 14px 34px rgba(0, 0, 0, 0.38);
+        backdrop-filter: blur(10px);
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        }
+
+        .toast-notification.visible {
+        opacity: 1;
+        pointer-events: auto;
+        transform: translate(-50%, 0) scale(1);
+        }
+
+        .toast-notification.danger {
+        border-color: rgba(245, 158, 11, 0.65);
+        box-shadow: 0 14px 34px rgba(180, 83, 9, 0.28);
+        }
+
+        .toast-notification.critical {
+        border-color: rgba(239, 68, 68, 0.75);
+        box-shadow: 0 14px 34px rgba(185, 28, 28, 0.35);
+        }
+
+        .toast-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        }
+
+        .toast-notification.danger .toast-dot {
+        background: #f59e0b;
+        box-shadow: 0 0 10px rgba(245, 158, 11, 0.8);
+        }
+
+        .toast-notification.critical .toast-dot {
+        background: #ef4444;
+        box-shadow: 0 0 10px rgba(239, 68, 68, 0.9);
+        }
+
+        .toast-sub {
+        font-size: 11px;
+        font-weight: 400;
+        color: #94a3b8;
+        margin-top: 2px;
+        }
+    </style>
+    </head>
+    <body>
+    <div id="toast-alert" class="toast-notification" role="status" aria-live="polite" title="Нажмите, чтобы скрыть">
+        <span class="toast-dot"></span>
+        <div>
+        <div id="toast-alert-text"></div>
+        <div class="toast-sub">Нажмите, чтобы скрыть</div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-title">Parameter &amp; Speed</div>
+
+        <div class="legend-item">
+        <div class="legend-left">
+            <span class="swatch" style="background: #ffffff;"></span>
+            <span>0.75 – 0.82 (white)</span>
+        </div>
+        <b>60 km/h</b>
+        </div>
+        <div class="legend-item">
+        <div class="legend-left">
+            <span class="swatch" style="background: #38bdf8;"></span>
+            <span>0.50 – 0.60 (lightblue)</span>
+        </div>
+        <b>45 km/h</b>
+        </div>
+        <div class="legend-item">
+        <div class="legend-left">
+            <span class="swatch" style="background: #1d4ed8;"></span>
+            <span>0.30 – 0.40 (blue)</span>
+        </div>
+        <b>35 km/h</b>
+        </div>
+        <div class="legend-item">
+        <div class="legend-left">
+            <span class="swatch" style="background: #7e22ce;"></span>
+            <span>0.10 – 0.20 (purple)</span>
+        </div>
+        <b>20 km/h</b>
+        </div>
+
+        <button id="regen-btn" type="button" disabled>Regenerate Parameter</button>
+        <div id="road-alert-banner" class="alert-banner" role="alert"></div>
+
+        <div class="route-box">
+        <div id="route-status" class="route-status">Press «Input А and B» and click on the map</div>
+        <div class="btn-row">
+            <button id="pick-route-btn" type="button" disabled>Input А and B</button>
+            <button id="clear-route-btn" type="button" class="secondary">Cancel</button>
+        </div>
+        <div id="route-summary"></div>
+        </div>
+    </div>
+
+    <div id="map"></div>
+
+    <script>
+        const SEGMENT_LENGTH_M = 400; // Длина одного сегмента ~400 метров
+
+        const medeuBounds = [
+        [76.94, 43.20], // юго-запад
+        [77.06, 43.29]  // северо-восток
+        ];
+
+        const MAJOR_ROAD_TYPES = new Set([
+        'motorway', 'motorway_link',
+        'trunk', 'trunk_link',
+        'primary', 'primary_link',
+        'secondary', 'secondary_link',
+        'tertiary', 'tertiary_link'
+        ]);
+
+        function isMajorRoadType(roadType) {
+        return MAJOR_ROAD_TYPES.has(String(roadType || '').toLowerCase());
+        }
+
+        const FALLBACK_RAW_SEGMENTS = [
+        { coords: [[76.98221,43.256596],[76.982424,43.256752],[76.982167,43.256424],[76.982231,43.256299],[76.982553,43.25619],[76.98266,43.256206],[76.982832,43.256315],[76.982887,43.256421]], roadType: 'primary' },
+        { coords: [[76.981495,43.25671],[76.979646,43.256625],[76.979012,43.256596],[76.977795,43.256587],[76.97706,43.256581]], roadType: 'secondary' },
+        { coords: [[76.957147,43.27144],[76.957336,43.270098],[76.957525,43.268756],[76.957714,43.267414],[76.957902,43.266072],[76.95807,43.264878]], roadType: 'tertiary' }
+        ];
+
+        const OVERPASS_ENDPOINTS = [
+        'https://overpass-api.de/api/interpreter',
+        'https://overpass.kumi.systems/api/interpreter',
+        'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+        ];
+
+        const parameterZones = [
+        { min: 0.10, max: 0.20, color: '#7e22ce', speedKmh: 20, label: 'фиолетовый' },
+        { min: 0.30, max: 0.40, color: '#1d4ed8', speedKmh: 35, label: 'синий' },
+        { min: 0.50, max: 0.60, color: '#38bdf8', speedKmh: 45, label: 'голубой' },
+        { min: 0.75, max: 0.82, color: '#ffffff', speedKmh: 60, label: 'белый' }
+        ];
+
+        let rawSegments = [];
+        let currentFeatures = [];
+        let purpleSegmentsCount = 0;
+        let blueSegmentsCount = 0;
+        let lightBlueSegmentsCount = 0;
+        let whiteSegmentsCount = 0;
+
+        function haversineMeters(c1, c2) {
+        const R = 6371000;
+        const toRad = d => (d * Math.PI) / 180;
+        const dLat = toRad(c2[1] - c1[1]);
+        const dLon = toRad(c2[0] - c1[0]);
+        const lat1 = toRad(c1[1]);
+        const lat2 = toRad(c2[1]);
+        const a =
+            Math.sin(dLat / 2) ** 2 +
+            Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+        return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        function interpolateCoord(c1, c2, t) {
+        return [
+            Number((c1[0] + (c2[0] - c1[0]) * t).toFixed(6)),
+            Number((c1[1] + (c2[1] - c1[1]) * t).toFixed(6))
+        ];
+        }
+
+        function splitLineIntoSegments(coords, targetMeters = SEGMENT_LENGTH_M) {
+        if (!coords || coords.length < 2) return [];
+        const segments = [];
+        let currentChunk = [coords[0]];
+        let accumulated = 0;
+
+        for (let i = 0; i < coords.length - 1; i++) {
+            let p1 = coords[i];
+            const p2 = coords[i + 1];
+            let edgeLen = haversineMeters(p1, p2);
+
+            while (edgeLen > 0) {
+            const needed = targetMeters - accumulated;
+            if (edgeLen < needed) {
+                currentChunk.push(p2);
+                accumulated += edgeLen;
+                edgeLen = 0;
+            } else {
+                const t = needed / edgeLen;
+                const splitPt = interpolateCoord(p1, p2, t);
+                currentChunk.push(splitPt);
+                segments.push(currentChunk);
+
+                currentChunk = [splitPt];
+                accumulated = 0;
+                p1 = splitPt;
+                edgeLen = haversineMeters(p1, p2);
+            }
+            }
+        }
+
+        if (currentChunk.length >= 2) {
+            const tailLen = haversineMeters(currentChunk[0], currentChunk[currentChunk.length - 1]);
+            if (tailLen < 100 && segments.length > 0) {
+            segments[segments.length - 1].push(...currentChunk.slice(1));
+            } else {
+            segments.push(currentChunk);
+            }
+        }
+
+        return segments;
+        }
+
+        async function fetchFromOverpassWithTimeout(url, query, timeoutMs = 8000) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+            const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+            body: 'data=' + encodeURIComponent(query),
+            signal: controller.signal
+            });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json();
+            const lines = [];
+            for (const el of data.elements || []) {
+            if (el.type === 'way' && Array.isArray(el.geometry) && el.geometry.length >= 2) {
+                const roadType = (el.tags && el.tags.highway) || '';
+                if (!isMajorRoadType(roadType)) continue;
+                lines.push({
+                coords: el.geometry.map(pt => [pt.lon, pt.lat]),
+                roadType
+                });
+            }
+            }
+            if (!lines.length) throw new Error('Empty Overpass geometry');
+            return lines;
+        } finally {
+            clearTimeout(timer);
+        }
+        }
+
+        function extractMajorRoadsFromVectorTiles(mapInstance) {
+        const style = mapInstance.getStyle();
+        if (!style || !Array.isArray(style.layers)) return [];
+
+        const roadSourceLayers = [
+            ...new Set(
+            style.layers
+                .filter(l => l.type === 'line' && l['source-layer'] && /road|transportation|street|highway/i.test(l['source-layer']))
+                .map(l => JSON.stringify({ source: l.source, sourceLayer: l['source-layer'] }))
+            )
+        ].map(s => JSON.parse(s));
+
+        const lines = [];
+        for (const { source, sourceLayer } of roadSourceLayers) {
+            const feats = mapInstance.querySourceFeatures(source, { sourceLayer });
+            for (const f of feats) {
+            if (!f.geometry) continue;
+            const roadType = (f.properties && (f.properties.class || f.properties.subclass || f.properties.brunnel)) || '';
+            if (!isMajorRoadType(roadType)) continue;
+
+            if (f.geometry.type === 'LineString') {
+                lines.push({ coords: f.geometry.coordinates, roadType });
+            } else if (f.geometry.type === 'MultiLineString') {
+                for (const part of f.geometry.coordinates) {
+                lines.push({ coords: part, roadType });
+                }
+            }
+            }
+        }
+        return lines;
+        }
+
+        async function loadMajorRoadsInBounds(mapInstance) {
+        const [minLon, minLat] = medeuBounds[0];
+        const [maxLon, maxLat] = medeuBounds[1];
+        const bbox = `${minLat},${minLon},${maxLat},${maxLon}`;
+
+        const query = `
+            [out:json][timeout:12];
+            way["highway"~"^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link)$"](${bbox});
+            out geom;
+        `;
+
+        let roadLines = null;
+
+        for (const endpoint of OVERPASS_ENDPOINTS) {
+            try {
+            roadLines = await fetchFromOverpassWithTimeout(endpoint, query, 8000);
+            if (roadLines && roadLines.length) break;
+            } catch (e) {
+            console.warn('Overpass mirror failed:', endpoint, e.message);
+            }
+        }
+
+        if (!roadLines || !roadLines.length) {
+            const tileLines = extractMajorRoadsFromVectorTiles(mapInstance);
+            roadLines = tileLines.length
+            ? tileLines
+            : FALLBACK_RAW_SEGMENTS.filter(item => isMajorRoadType(item.roadType));
+        }
+
+        const allChunks = [];
+        for (const item of roadLines) {
+            const chunks = splitLineIntoSegments(item.coords, SEGMENT_LENGTH_M);
+            for (const chunk of chunks) {
+            allChunks.push({
+                coords: chunk,
+                roadType: item.roadType
+            });
+            }
+        }
+        return allChunks;
+        }
+
+        function randomInZone(zone) {
+        const val = zone.min + Math.random() * (zone.max - zone.min);
+        return Number(val.toFixed(2));
+        }
+
+        function buildFeatures() {
+        const features = [];
+        let nextId = 0;
+
+        for (const seg of rawSegments) {
+            const zone = parameterZones[Math.floor(Math.random() * parameterZones.length)];
+            const param = randomInZone(zone);
+            let lengthM = 0;
+            for (let i = 0; i < seg.coords.length - 1; i++) {
+            lengthM += haversineMeters(seg.coords[i], seg.coords[i + 1]);
+            }
+
+            features.push({
+            type: 'Feature',
+            id: nextId,
+            properties: {
+                id: nextId,
+                param,
+                color: zone.color,
+                speedKmh: zone.speedKmh,
+                zoneLabel: zone.label,
+                roadType: seg.roadType,
+                lengthM: Math.round(lengthM)
+            },
+            geometry: {
+                type: 'LineString',
+                coordinates: seg.coords
+            }
+            });
+            nextId += 1;
+        }
+
+        return features;
+        }
+
+        function updateColorSegmentVariables(features) {
+        purpleSegmentsCount = 0;
+        blueSegmentsCount = 0;
+        lightBlueSegmentsCount = 0;
+        whiteSegmentsCount = 0;
+
+        for (const feat of features) {
+            switch (feat.properties.color) {
+            case '#7e22ce': purpleSegmentsCount += 1; break;
+            case '#1d4ed8': blueSegmentsCount += 1; break;
+            case '#38bdf8': lightBlueSegmentsCount += 1; break;
+            case '#ffffff': whiteSegmentsCount += 1; break;
+            }
+        }
+        }
+
+        function checkPurpleRoadAlert(features) {
+        const banner = document.getElementById('road-alert-banner');
+        const total = features.length;
+        if (!total) {
+            banner.className = 'alert-banner';
+            banner.textContent = '';
+            hideToastAlert();
+            return;
+        }
+
+        const purplePercent = (purpleSegmentsCount / total) * 100;
+        let message = null;
+        let severityClass = '';
+
+        if (purplePercent > 50) {
+            message = 'caution: CRITICAL DANGER ON ROADS';
+            severityClass = 'critical';
+        } else if (purplePercent >= 25) {
+            message = 'caution: DANGER ON ROADS';
+            severityClass = 'danger';
+        }
+
+        banner.className = severityClass ? `alert-banner ${severityClass}` : 'alert-banner';
+        banner.textContent = message ? `${message} (${purplePercent.toFixed(1)}%)` : '';
+
+        if (message) {
+            showToastAlert(`${message} (${purplePercent.toFixed(1)}%)`, severityClass, 5000);
+        } else {
+            hideToastAlert();
+        }
+        }
+
+        const IceRoutingModule = (() => {
+        let graph = { nodes: new Map(), adj: new Map() };
+        let routePoints = [];
+        let pickMode = false;
+
+        function nodeKey(coord) {
+            return `${coord[0].toFixed(5)},${coord[1].toFixed(5)}`;
+        }
+
+        function buildGraph(features) {
+            const nodes = new Map();
+            const adj = new Map();
+
+            const ensureNode = coord => {
+            const key = nodeKey(coord);
+            if (!nodes.has(key)) {
+                nodes.set(key, { id: key, coord: [coord[0], coord[1]] });
+                adj.set(key, []);
+            }
+            return key;
+            };
+
+            for (const feat of features) {
+            const coords = feat.geometry.coordinates;
+            const speedKmh = Number(feat.properties.speedKmh) || 45;
+            const speedMps = (speedKmh * 1000) / 3600;
+
+            for (let i = 0; i < coords.length - 1; i++) {
+                const a = coords[i];
+                const b = coords[i + 1];
+                const u = ensureNode(a);
+                const v = ensureNode(b);
+                const distM = haversineMeters(a, b);
+                const timeSec = distM / speedMps;
+
+                adj.get(u).push({ to: v, distM, timeSec });
+                adj.get(v).push({ to: u, distM, timeSec });
+            }
+            }
+            graph = { nodes, adj };
+        }
+
+        function findNearestNode(lngLat) {
+            let bestId = null;
+            let bestDist = Infinity;
+            for (const [id, node] of graph.nodes.entries()) {
+            const d = haversineMeters([lngLat.lng, lngLat.lat], node.coord);
+            if (d < bestDist) {
+                bestDist = d;
+                bestId = id;
+            }
+            }
+            return { nodeId: bestId, snapDistM: bestDist };
+        }
+
+        function shortestIcePath(startId, endId) {
+            if (!startId || !endId || !graph.nodes.has(startId) || !graph.nodes.has(endId)) return null;
+            if (startId === endId) {
+            return { pathCoords: [graph.nodes.get(startId).coord], totalTimeSec: 0, totalDistM: 0 };
+            }
+
+            const dist = new Map();
+            const prev = new Map();
+            const visited = new Set();
+
+            for (const id of graph.nodes.keys()) dist.set(id, Infinity);
+            dist.set(startId, 0);
+
+            while (visited.size < graph.nodes.size) {
+            let u = null;
+            let bestTime = Infinity;
+            for (const [id, d] of dist.entries()) {
+                if (!visited.has(id) && d < bestTime) {
+                bestTime = d;
+                u = id;
+                }
+            }
+            if (u === null || bestTime === Infinity || u === endId) break;
+            visited.add(u);
+
+            for (const edge of graph.adj.get(u) || []) {
+                if (visited.has(edge.to)) continue;
+                const alt = bestTime + edge.timeSec;
+                if (alt < dist.get(edge.to)) {
+                dist.set(edge.to, alt);
+                prev.set(edge.to, { from: u, edge });
+                }
+            }
+            }
+
+            if (!prev.has(endId)) return null;
+
+            const edges = [];
+            const pathCoords = [];
+            let curr = endId;
+            while (prev.has(curr)) {
+            const step = prev.get(curr);
+            edges.push(step.edge);
+            pathCoords.push(graph.nodes.get(curr).coord);
+            curr = step.from;
+            }
+            pathCoords.push(graph.nodes.get(startId).coord);
+            pathCoords.reverse();
+
+            const totalDistM = edges.reduce((acc, e) => acc + e.distM, 0);
+            return { pathCoords, totalTimeSec: dist.get(endId), totalDistM };
+        }
+
+        function formatDuration(sec) {
+            if (sec < 60) return `${Math.round(sec)} sec`;
+            const mins = Math.floor(sec / 60);
+            const remSec = Math.round(sec % 60);
+            return remSec ? `${mins} min ${remSec} sec` : `${mins} min`;
+        }
+
+        function formatDistance(m) {
+            return m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`;
+        }
+
+        function updateMapLayers(map) {
+            const lineData = { type: 'FeatureCollection', features: [] };
+            const ptsData = {
+            type: 'FeatureCollection',
+            features: routePoints.map((pt, idx) => ({
+                type: 'Feature',
+                properties: { label: idx === 0 ? 'А' : 'B' },
+                geometry: { type: 'Point', coordinates: [pt.lng, pt.lat] }
+            }))
+            };
+
+            const summaryEl = document.getElementById('route-summary');
+
+            if (routePoints.length === 2) {
+            const res = shortestIcePath(routePoints[0].nodeId, routePoints[1].nodeId);
+            if (res) {
+                lineData.features.push({
+                type: 'Feature',
+                properties: {},
+                geometry: { type: 'LineString', coordinates: res.pathCoords }
+                });
+                const avgSpeed = res.totalTimeSec > 0
+                ? ((res.totalDistM / res.totalTimeSec) * 3.6).toFixed(1)
+                : '0.0';
+
+                summaryEl.innerHTML = `
+                <div><b>The time taken during icy roads:</b> ${formatDuration(res.totalTimeSec)}</div>
+                <div><b>The length of the route:</b> ${formatDistance(res.totalDistM)}</div>
+                <div><b>Average speed:</b> ${avgSpeed} km/h</div>
+                `;
+            } else {
+                summaryEl.innerHTML = `<span style="color:#f87171;">No route</span>`;
+            }
+            } else {
+            summaryEl.innerHTML = '';
+            }
+
+            if (map.getSource('ice-route-line')) map.getSource('ice-route-line').setData(lineData);
+            if (map.getSource('ice-route-points')) map.getSource('ice-route-points').setData(ptsData);
+        }
+
+        function init(map) {
+            buildGraph(currentFeatures);
+
+            map.addSource('ice-route-line', {
+            type: 'geojson',
+            data: { type: 'FeatureCollection', features: [] }
+            });
+
+            map.addLayer({
+            id: 'ice-route-line-casing',
+            type: 'line',
+            source: 'ice-route-line',
+            paint: { 'line-color': '#0f172a', 'line-width': 9, 'line-opacity': 0.95 }
+            });
+
+            map.addLayer({
+            id: 'ice-route-line-layer',
+            type: 'line',
+            source: 'ice-route-line',
+            paint: { 'line-color': '#22c55e', 'line-width': 5, 'line-opacity': 1 }
+            });
+
+            map.addSource('ice-route-points', {
+            type: 'geojson',
+            data: { type: 'FeatureCollection', features: [] }
+            });
+
+            map.addLayer({
+            id: 'ice-route-points-layer',
+            type: 'circle',
+            source: 'ice-route-points',
+            paint: {
+                'circle-radius': 8,
+                'circle-color': '#f59e0b',
+                'circle-stroke-color': '#0f172a',
+                'circle-stroke-width': 2
+            }
+            });
+
+            const pickBtn = document.getElementById('pick-route-btn');
+            const clearBtn = document.getElementById('clear-route-btn');
+            const statusEl = document.getElementById('route-status');
+
+            pickBtn.addEventListener('click', () => {
+            pickMode = !pickMode;
+            pickBtn.classList.toggle('active', pickMode);
+            map.getCanvas().style.cursor = pickMode ? 'crosshair' : '';
+            if (pickMode) {
+                routePoints = [];
+                updateMapLayers(map);
+                statusEl.textContent = 'Click on the map to choose А';
+            } else {
+                statusEl.textContent = 'The option choise is switched off';
+            }
+            });
+
+            clearBtn.addEventListener('click', () => {
+            routePoints = [];
+            pickMode = false;
+            pickBtn.classList.remove('active');
+            map.getCanvas().style.cursor = '';
+            statusEl.textContent = 'The route is cleared';
+            updateMapLayers(map);
+            });
+
+            map.on('click', e => {
+            if (!pickMode) return;
+            const nearest = findNearestNode(e.lngLat);
+            if (!nearest.nodeId) return;
+
+            if (routePoints.length >= 2) routePoints = [];
+            routePoints.push({ lng: e.lngLat.lng, lat: e.lngLat.lat, nodeId: nearest.nodeId });
+
+            if (routePoints.length === 1) {
+                statusEl.textContent = 'Starting point A is set. Click destination point B';
+            } else {
+                pickMode = false;
+                pickBtn.classList.remove('active');
+                map.getCanvas().style.cursor = '';
+                statusEl.textContent = 'The route including black ice is built';
+                updateMapLayers(map);
+            }
+            });
+        }
+
+        function rebuildOnRegen(map) {
+            buildGraph(currentFeatures);
+            if (routePoints.length === 2) updateMapLayers(map);
+        }
+
+        return { init, rebuildOnRegen, isPicking: () => pickMode };
+        })();
+
+        const map = new maplibregl.Map({
+        container: 'map',
+        style: 'https://tiles.openfreemap.org/styles/liberty',
+        center: [76.985, 43.245],
+        zoom: 13,
+        minZoom: 11,
+        maxBounds: medeuBounds
+        });
+
+        map.addControl(new maplibregl.NavigationControl(), 'bottom-right');
+
+        map.on('load', async () => {
+        const regenBtn = document.getElementById('regen-btn');
+        const pickBtn = document.getElementById('pick-route-btn');
+
+        rawSegments = await loadMajorRoadsInBounds(map);
+        currentFeatures = buildFeatures();
+
+        regenBtn.disabled = false;
+        pickBtn.disabled = false;
+
+        map.addSource('roads', {
+            type: 'geojson',
+            data: {
+            type: 'FeatureCollection',
+            features: currentFeatures
+            }
+        });
+
+        map.addLayer({
+            id: 'roads-casing-layer',
+            type: 'line',
+            source: 'roads',
+            layout: {
+            'line-join': 'round',
+            'line-cap': 'round'
+            },
+            paint: {
+            'line-color': '#1f2937',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 15, 7],
+            'line-opacity': 0.85
+            }
+        });
+
+        map.addLayer({
+            id: 'roads-layer',
+            type: 'line',
+            source: 'roads',
+            layout: {
+            'line-join': 'round',
+            'line-cap': 'round'
+            },
+            paint: {
+            'line-color': ['get', 'color'],
+            'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2, 15, 4.5],
+            'line-opacity': 0.95
+            }
+        });
+
+        IceRoutingModule.init(map);
+        updateColorSegmentVariables(currentFeatures);
+        checkPurpleRoadAlert(currentFeatures);
+
+        const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false });
+
+        map.on('mousemove', 'roads-layer', e => {
+            if (IceRoutingModule.isPicking()) return;
+            map.getCanvas().style.cursor = 'pointer';
+            const f = e.features[0];
+            const { id, param, speedKmh, zoneLabel, lengthM, roadType } = f.properties;
+            popup
+            .setLngLat(e.lngLat)
+            .setHTML(
+                `<b>Segment #${id}</b> (~${lengthM} m) [${roadType}]<br/>` +
+                `Parameter: <b>${param}</b> (${zoneLabel})<br/>` +
+                `Speed during black ice: <b>${speedKmh} km/h</b>`
+            )
+            .addTo(map);
+        });
+
+        map.on('mouseleave', 'roads-layer', () => {
+            if (!IceRoutingModule.isPicking()) map.getCanvas().style.cursor = '';
+            popup.remove();
+        });
+
+        regenBtn.addEventListener('click', () => {
+            currentFeatures = buildFeatures();
+            map.getSource('roads').setData({
+            type: 'FeatureCollection',
+            features: currentFeatures
+            });
+            updateColorSegmentVariables(currentFeatures);
+            checkPurpleRoadAlert(currentFeatures);
+            IceRoutingModule.rebuildOnRegen(map);
+        });
+        });
+
+        let toastHideTimer = null;
+
+        function hideToastAlert() {
+        const toast = document.getElementById('toast-alert');
+        if (!toast) return;
+        clearTimeout(toastHideTimer);
+        toast.classList.remove('visible');
+        }
+
+        function showToastAlert(text, severity = 'danger', autoHideMs = 5000) {
+        const toast = document.getElementById('toast-alert');
+        const textEl = document.getElementById('toast-alert-text');
+        if (!toast || !textEl) return;
+
+        clearTimeout(toastHideTimer);
+        textEl.textContent = text;
+        toast.classList.remove('danger', 'critical');
+        if (severity) toast.classList.add(severity);
+
+        toast.onclick = () => hideToastAlert();
+
+        requestAnimationFrame(() => {
+            toast.classList.add('visible');
+        });
+
+        if (autoHideMs > 0) {
+            toastHideTimer = setTimeout(() => {
+            hideToastAlert();
+            }, autoHideMs);
+        }
+        }
+    </script>
+    </body>
+    </html>
